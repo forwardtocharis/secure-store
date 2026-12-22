@@ -1,0 +1,4 @@
+# Copy to .dev.vars (ignored by git) and fill in values used only on your machine.
+# Never reuse a deployed value here: this repository is public.
+JWT_SECRET=<output of: openssl rand -base64 48>
+INITIAL_USERS=[{"id":"local-1","email":"you@example.com","password":"<a local-only password>","passkeys":[]}]
