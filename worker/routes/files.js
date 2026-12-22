@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
 import { verifySession } from '../middleware/session.js';
+import { requireVaultMember } from '../middleware/membership.js';
 
 const files = new Hono();
 
 files.use('*', verifySession);
+files.use('*', requireVaultMember);
 
 // POST /api/files/upload-url
 // Returns the internal proxy URL + fileId

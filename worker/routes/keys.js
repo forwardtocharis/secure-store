@@ -1,11 +1,13 @@
 import { Hono } from 'hono';
 import { getWrappedKeys, saveWrappedKeys } from '../lib/kv.js';
 import { verifySession } from '../middleware/session.js';
+import { requireVaultMember } from '../middleware/membership.js';
 import { getUsers } from '../lib/users.js';
 
 const keys = new Hono();
 
 keys.use('*', verifySession);
+keys.use('*', requireVaultMember);
 
 // GET /api/keys returns wrapped-keys list for the authenticated user
 keys.get('/', async (c) => {

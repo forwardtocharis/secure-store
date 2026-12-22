@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
 import { verifySession } from '../middleware/session.js';
+import { requireVaultMember } from '../middleware/membership.js';
 
 const items = new Hono();
 
 items.use('*', verifySession);
+items.use('*', requireVaultMember);
 
 // GET /api/items/index
 items.get('/index', async (c) => {
