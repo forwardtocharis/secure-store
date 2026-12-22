@@ -32,6 +32,20 @@ export async function unwrapMEK(wrappedMEKb64, unwrappingKey) {
   // Throws DOMException if wrong key - this is how we detect a bad passphrase
 }
 
+// An account can hold several keys of one type: a shared temporary passphrase and then its
+// own, or a second recovery key. Tries each and returns null when none of them fits.
+export async function unwrapWithAny(wrappedKeys, getUnwrappingKey) {
+  for (const key of wrappedKeys) {
+    const unwrappingKey = await getUnwrappingKey(key);
+    try {
+      return await unwrapMEK(key.wrappedMEK, unwrappingKey);
+    } catch {
+      // Not the secret for this key; try the next one.
+    }
+  }
+  return null;
+}
+
 export async function exportMEK(mek) {
   const raw = await crypto.subtle.exportKey("raw", mek);
   return base64Encode(raw);

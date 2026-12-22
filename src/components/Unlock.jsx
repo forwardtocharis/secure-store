@@ -3,7 +3,7 @@ import { api } from '../api/client.js';
 import { useVault } from '../store/vault.jsx';
 import { authenticatePasskey } from '../crypto/prf.js';
 import { derivePassphraseKey } from '../crypto/passphrase.js';
-import { unwrapMEK, generateMEK, wrapMEK } from '../crypto/mek.js';
+import { unwrapMEK, unwrapWithAny, generateMEK, wrapMEK } from '../crypto/mek.js';
 import { encryptVaultItem } from '../crypto/vault.js';
 import { serializeCredential } from '../crypto/util.js';
 import { getSecureMEK, isBiometricAvailable } from '../crypto/native-auth.js';
@@ -59,16 +59,11 @@ export function Unlock() {
     setLoading(true);
     setError('');
     try {
-      const ppKey = keys.find(k => k.type === 'passphrase');
-      if (!ppKey) throw new Error('No passphrase configured.');
+      const ppKeys = keys.filter(k => k.type === 'passphrase');
+      if (ppKeys.length === 0) throw new Error('No passphrase configured.');
 
-      const { unwrappingKey } = await derivePassphraseKey(passphrase, ppKey.salt);
-      let mek;
-      try {
-        mek = await unwrapMEK(ppKey.wrappedMEK, unwrappingKey);
-      } catch (err) {
-        throw new Error('Incorrect vault passphrase');
-      }
+      const mek = await unwrapWithAny(ppKeys, async (k) => (await derivePassphraseKey(passphrase, k.salt)).unwrappingKey);
+      if (!mek) throw new Error('Incorrect vault passphrase');
 
       await api.verifyAuth('passphrase');
       await unlockVault(mek);
@@ -85,8 +80,8 @@ export function Unlock() {
     setLoading(true);
     setError('');
     try {
-      const recKey = keys.find(k => k.type === 'recovery');
-      if (!recKey) throw new Error('No recovery key registered.');
+      const recKeys = keys.filter(k => k.type === 'recovery');
+      if (recKeys.length === 0) throw new Error('No recovery key registered.');
 
       // 1. Parse hex to bytes
       const rawKey = new Uint8Array(recoveryInput.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
@@ -101,7 +96,8 @@ export function Unlock() {
       );
 
       // 3. Unwrap
-      const mek = await unwrapMEK(recKey.wrappedMEK, unwrappingKey);
+      const mek = await unwrapWithAny(recKeys, async () => unwrappingKey);
+      if (!mek) throw new Error('Incorrect recovery key.');
 
       await api.verifyAuth('passphrase'); // We use passphrase type for simplicity
       await unlockVault(mek);

@@ -88,10 +88,11 @@ SecureStore supports a "Shared Vault" model for families.
 2.  **Individual Wrapping**: Each user wraps the shared MEK with their own individual passphrase or passkey.
 3.  **The "Share" Flow**:
     *   The Owner (already logged in and unlocked) navigates to **Settings**.
-    *   They enter a family member's email and a temporary passphrase.
+    *   They enter a family member's email or username and a temporary passphrase (12 characters or more).
     *   The client derives a Wrapping Key from that passphrase, wraps the current **MEK**, and sends it to the server.
     *   The server saves this wrapped key specifically to the target user's profile (`POST /api/keys/share`).
     *   The family member can then log in (Identity) and unlock the shared vault using the temporary passphrase.
+    *   They add their own passphrase in **Settings** and revoke the temporary one. Unlock tries every passphrase on the account, so both work until then.
 4.  **Entities as Folders**: The UI uses an "Entity" type to represent people (e.g., `child1`) or assets. These folders contain both encrypted fields and links to shared documents from the global pool.
 
 ---

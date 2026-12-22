@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { generateMEK, wrapMEK, unwrapMEK } from '../src/crypto/mek.js';
+import { generateMEK, wrapMEK, unwrapMEK, unwrapWithAny, exportMEK } from '../src/crypto/mek.js';
 import { encryptVaultItem, decryptVaultItem } from '../src/crypto/vault.js';
 // import { derivePassphraseKey } from '../src/crypto/passphrase.js';
 import { derivePRFKey } from '../src/crypto/prf.js';
@@ -236,6 +236,25 @@ test('Passphrase derivation to unwrapping key', async () => {
   );
 });
 */
+
+test('unwrapWithAny finds the matching key wherever it is in the list', async () => {
+  const mek = await generateMEK();
+  const temporary = await derivePRFKey(new Uint8Array(32).fill(1));
+  const own = await derivePRFKey(new Uint8Array(32).fill(2));
+  const stranger = await derivePRFKey(new Uint8Array(32).fill(3));
+  const keys = [
+    { id: 'damaged', wrappedMEK: 'AAAA' },
+    { id: 'temporary', wrappedMEK: await wrapMEK(mek, temporary) },
+    { id: 'own', wrappedMEK: await wrapMEK(mek, own) },
+  ];
+
+  for (const secret of [temporary, own]) {
+    const found = await unwrapWithAny(keys, async () => secret);
+    assert.strictEqual(await exportMEK(found), await exportMEK(mek));
+  }
+  assert.strictEqual(await unwrapWithAny(keys, async () => stranger), null);
+  assert.strictEqual(await unwrapWithAny([], async () => own), null);
+});
 
 test('PRF key derivation to unwrapping key', async () => {
   const prfOutput = crypto.getRandomValues(new Uint8Array(32));

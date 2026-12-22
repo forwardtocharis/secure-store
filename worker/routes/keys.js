@@ -48,7 +48,7 @@ keys.post('/share', async (c) => {
   const currentUserId = c.get('jwtPayload').sub;
   const { targetEmail, type, label, wrappedMEK, iv, salt } = await c.req.json();
 
-  if (!targetEmail || !wrappedMEK || !iv) {
+  if (!targetEmail || !type || !label || !wrappedMEK || !iv) {
     return c.json({ error: 'Missing required fields' }, 400);
   }
 

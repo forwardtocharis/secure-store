@@ -12,6 +12,7 @@ import {
 import { exportMEK } from '../crypto/mek.js';
 
 const IS_ANDROID = Capacitor.getPlatform() === 'android';
+const MIN_SHARED_PASSPHRASE = 12;
 
 export function Settings({ onBack }) {
   const { mek, identity } = useVault();
@@ -22,8 +23,11 @@ export function Settings({ onBack }) {
   const [newPassphrase, setNewPassphrase] = useState('');
   const [newAccountPassword, setNewAccountPassword] = useState('');
 
+  // Accounts can sign in with a username, so this is not always an email address. Both share
+  // fields stay readable: the passphrase is passed on to someone, and a typo locks them out.
   const [shareEmail, setShareEmail] = useState('');
   const [sharePassphrase, setSharePassphrase] = useState('');
+  const [sharing, setSharing] = useState(false);
 
   const [recoveryKey, setRecoveryKey] = useState('');
   const [biometricEnabled, setBiometricEnabled] = useState(false);
@@ -138,7 +142,29 @@ export function Settings({ onBack }) {
 
   const handleShareVault = async (e) => {
     e.preventDefault();
-    setError('Vault sharing is not yet implemented.');
+    try {
+      setError('');
+      setMessage('');
+      const targetEmail = shareEmail.trim();
+      if (targetEmail === identity?.email) throw new Error('That is your own account.');
+      if (sharePassphrase.length < MIN_SHARED_PASSPHRASE) {
+        throw new Error(`Use a temporary passphrase of at least ${MIN_SHARED_PASSPHRASE} characters.`);
+      }
+      setSharing(true);
+      const { unwrappingKey, salt } = await derivePassphraseKey(sharePassphrase);
+      const wrappedMEK = await wrapMEK(mek, unwrappingKey);
+      await api.shareKey({
+        targetEmail, type: 'passphrase', label: 'Temporary Shared Passphrase', wrappedMEK,
+        iv: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(12)))), salt
+      });
+      setMessage(`${targetEmail} can now open this vault. Give them the temporary passphrase in person or by phone.`);
+      setShareEmail('');
+      setSharePassphrase('');
+    } catch (err) {
+      setError(err.message === 'Target user not found' ? 'No account has that email or username.' : err.message);
+    } finally {
+      setSharing(false);
+    }
   };
 
   const handleToggleBiometrics = async () => {
@@ -284,11 +310,11 @@ export function Settings({ onBack }) {
           {/* Share with family */}
           <section style={{ backgroundColor: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--accent)', padding: '20px', backgroundColor: 'rgba(0,229,255,0.03)' }}>
             <h3 style={{ margin: '0 0 4px', fontSize: '1.05rem', color: 'var(--accent)' }}>Share with Family Member</h3>
-            <p style={{ margin: '0 0 14px', fontSize: '0.82rem', color: 'var(--text-dim)' }}>They must already have an account.</p>
+            <p style={{ margin: '0 0 14px', fontSize: '0.82rem', color: 'var(--text-dim)' }}>They must already have an account. Afterwards they add their own passphrase here in Settings and revoke the temporary one.</p>
             <form onSubmit={handleShareVault} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <input type="email" placeholder="Family Member Email" value={shareEmail} onChange={e => setShareEmail(e.target.value)} required style={{ width: '100%', padding: '11px 14px' }} />
-              <input type="password" placeholder="Their Temporary Passphrase" value={sharePassphrase} onChange={e => setSharePassphrase(e.target.value)} required style={{ width: '100%', padding: '11px 14px' }} />
-              <button type="submit" style={{ backgroundColor: 'var(--accent)', color: '#000', border: 'none', padding: '11px', borderRadius: '10px', fontWeight: '800' }}>Authorize Access</button>
+              <input type="text" autoCapitalize="none" autoComplete="off" placeholder="Their Email or Username" value={shareEmail} onChange={e => setShareEmail(e.target.value)} required style={{ width: '100%', padding: '11px 14px' }} />
+              <input type="text" autoCapitalize="none" autoComplete="off" placeholder="Temporary Passphrase (12+ characters)" value={sharePassphrase} onChange={e => setSharePassphrase(e.target.value)} required style={{ width: '100%', padding: '11px 14px' }} />
+              <button type="submit" disabled={sharing} style={{ backgroundColor: 'var(--accent)', color: '#000', border: 'none', padding: '11px', borderRadius: '10px', fontWeight: '800', opacity: sharing ? 0.7 : 1 }}>{sharing ? 'Sharing...' : 'Authorize Access'}</button>
             </form>
           </section>
 
@@ -381,11 +407,11 @@ export function Settings({ onBack }) {
 
             <section className="card" style={{ padding: '2rem', borderColor: 'var(--accent)', backgroundColor: 'rgba(0, 212, 255, 0.02)' }}>
               <h3 style={{ fontSize: '1.25rem', marginBottom: '0.5rem', color: 'var(--accent)' }}>Share with Family Member</h3>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-dim)', marginBottom: '1.5rem' }}>Wrap the shared Master Key for another user. They must already have an account.</p>
+              <p style={{ fontSize: '0.85rem', color: 'var(--text-dim)', marginBottom: '1.5rem' }}>Lets another account open everything in this vault. They must already have an account. Afterwards they add their own passphrase here in Settings and revoke the temporary one.</p>
               <form onSubmit={handleShareVault} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <input type="email" placeholder="Family Member Email" value={shareEmail} onChange={e => setShareEmail(e.target.value)} required />
-                <input type="password" placeholder="Their Temporary Passphrase" value={sharePassphrase} onChange={e => setSharePassphrase(e.target.value)} required />
-                <button type="submit" style={{ backgroundColor: 'var(--accent)', color: '#000', border: 'none', padding: '1rem', borderRadius: '10px', fontWeight: '800', fontSize: '1rem' }}>Authorize Access</button>
+                <input type="text" autoCapitalize="none" autoComplete="off" placeholder="Their Email or Username" value={shareEmail} onChange={e => setShareEmail(e.target.value)} required />
+                <input type="text" autoCapitalize="none" autoComplete="off" placeholder="Temporary Passphrase (12+ characters)" value={sharePassphrase} onChange={e => setSharePassphrase(e.target.value)} required />
+                <button type="submit" disabled={sharing} style={{ backgroundColor: 'var(--accent)', color: '#000', border: 'none', padding: '1rem', borderRadius: '10px', fontWeight: '800', fontSize: '1rem', opacity: sharing ? 0.7 : 1 }}>{sharing ? 'Sharing...' : 'Authorize Access'}</button>
               </form>
             </section>
           </div>
